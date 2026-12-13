@@ -298,6 +298,19 @@ interpolations."
           (setq found t))))
     found))
 
+(defun plum--match-step (limit)
+  "Find the next `step' before LIMIT that follows a range.
+`step' is a keyword only after a range, as in `99..=0 step -1'; elsewhere
+it is a name.  It counts as a keyword when a value follows it, so
+`plant step = 2', `for step in xs', `step - 1' and `step and x' keep it
+a name."
+  (let (found)
+    (while (and (not found) (re-search-forward "\\_<step\\_>" limit t))
+      (save-match-data
+        (setq found (and (looking-at "[ \t]+-?[[:alnum:]_(]")
+                         (not (looking-at "[ \t]+\\(?:and\\|or\\|in\\|is\\|as\\)\\_>"))))))
+    found))
+
 (defvar plum-font-lock-keywords
   `(;; Declarations: the name after the keyword.
     (,(concat "\\_<branch[ \t]+\\(" plum--identifier "\\)")
@@ -313,6 +326,7 @@ interpolations."
      (1 'font-lock-constant-face))
     ;; Keywords and the keyword values.
     (,(regexp-opt plum-keywords 'symbols) (0 'font-lock-keyword-face))
+    (plum--match-step (0 'font-lock-keyword-face))
     (,(regexp-opt plum-constants 'symbols) (0 'font-lock-constant-face))
     (,(rx symbol-start (or "self" "super") symbol-end) (0 'font-lock-builtin-face))
     ;; Calls of the built-in functions, then the built-in types.

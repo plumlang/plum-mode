@@ -15,7 +15,9 @@ Both modes highlight nested `#[ ... ]#` block comments, `##` doc comments,
 strings with `{interpolation}` (including strings inside interpolations,
 and a `{width}` or `{precision}` nested in a format, as in
 `"{x:>{w}.{p}f}"`), `"""` strings, and raw strings `r"..."` and
-`r"""..."""`, which have no escapes and no interpolations.
+`r"""..."""`, which have no escapes and no interpolations. `step` is a
+keyword after a range (`99..=0 step -1`) and a name elsewhere; in
+`plum-ts-mode` that needs a tree-sitter-plum newer than 1.0.2.
 
 ## Install
 

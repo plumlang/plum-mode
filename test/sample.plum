@@ -109,6 +109,9 @@ for i in 0..3 {
         count += i
     }
 }
+for n in 9..=0 step -3 {
+    count += n
+}
 while count > 100 {
     count = count - 1
 }
@@ -119,6 +122,7 @@ plant label = match count {
 plant short = match count { 0 => "none", 1, 2 => "few", else => "many" }
 
 # Errors
+branch must(x: int?) -> int => x ?? throw ValueError("no value")
 try {
     throw ValueError("bad value")
 } catch e: ValueError {
@@ -138,4 +142,4 @@ drop(job.wait(), j.parse("1"))
 
 drop(scores, numbers, floats, flags, escapes, greeting, formats, nested, hash, block, poem)
 drop(sized, pattern, folder, doc, raw_block)
-drop(math_ops, bits, tests, safe, label, short, parent_name)
+drop(math_ops, bits, tests, safe, label, short, parent_name, must(1))

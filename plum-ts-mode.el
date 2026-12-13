@@ -191,6 +191,19 @@ code.  OVERRIDE, START and END are as in `treesit-fontify-with-override'."
    '((raw_string) @font-lock-string-face))
   "Highlighting for raw strings, which older grammars do not have.")
 
+(defvar plum-ts-mode--step-font-lock-settings
+  (treesit-font-lock-rules
+   :language 'plum
+   :feature 'keyword
+   '((range_expression "step" @font-lock-keyword-face)))
+  "Highlighting for `step' after a range, which older grammars do not have.")
+
+(defun plum-ts-mode--grammar-has-step-p ()
+  "Return non-nil if the installed grammar knows ranges with a step."
+  (condition-case nil
+      (progn (treesit-query-compile 'plum '((range_expression "step" @step)) t) t)
+    (treesit-query-error nil)))
+
 (defun plum-ts-mode--grammar-has-raw-strings-p ()
   "Return non-nil if the installed grammar knows raw strings.
 Older versions of tree-sitter-plum do not have the `raw_string' node."
@@ -237,7 +250,9 @@ Older versions of tree-sitter-plum do not have the `raw_string' node."
     (setq-local treesit-font-lock-settings
                 (append plum-ts-mode--font-lock-settings
                         (and (plum-ts-mode--grammar-has-raw-strings-p)
-                             plum-ts-mode--raw-string-font-lock-settings)))
+                             plum-ts-mode--raw-string-font-lock-settings)
+                        (and (plum-ts-mode--grammar-has-step-p)
+                             plum-ts-mode--step-font-lock-settings)))
     (setq-local treesit-font-lock-feature-list
                 '((comment definition)
                   (keyword string type)
