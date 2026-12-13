@@ -414,7 +414,7 @@ marks and undo history keep their places."
 ;;; Language server
 
 (defun plum--lsp-command (&rest _)
-  "Return the command that starts the Plumlang language server."
+  "Return the command line of the Plumlang language server."
   (list plum-command "lsp"))
 
 (defvar eglot-server-programs)
