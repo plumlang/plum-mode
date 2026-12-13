@@ -1,0 +1,41 @@
+plum-mode
+Copyright 2026 Elixpo and the Plumlang contributors
+
+This product is licensed under the Apache License, Version 2.0 (see
+./LICENSE). This file records what that licence does NOT grant.
+
+REPOSITORY
+----------
+
+  Name:        plumlang/plum-mode
+  What it is:  Emacs major modes for Plumlang: plum-mode, and plum-ts-mode
+               built on the tree-sitter-plum grammar, with formatting and
+               the `plum lsp` language server.
+
+TRADEMARKS
+----------
+
+The following are trademarks and brand property of Elixpo and are NOT
+licensed by the Apache License (see its section 6):
+
+  * The name "Plumlang", and "Plum" when used as the name of a programming
+    language, its tools, or its packages.
+  * The Plumlang marks (the plum logos and the lockups that combine them
+    with the name).
+  * The Elixpo name and identity.
+
+You may use, copy, modify and redistribute the code under the Apache
+License, and you may truthfully say that your work supports or works with
+Plumlang. You may NOT, without written permission from Elixpo, publish a
+fork of this package, or any other editor package, under the Plumlang name
+or marks or a confusingly similar name, or present it as the official
+Plumlang package.
+
+The Tree-sitter grammar (plumlang/tree-sitter-plum), the plum binary and
+its language server (plumlang/plumlang), and the documentation at
+https://plum.elixpo.com are separate projects under their own terms.
+
+test/sample.plum is a copy of tests/highlight/sample.plum from
+plumlang/plumlang.
+
+Contact: hello@elixpo.com

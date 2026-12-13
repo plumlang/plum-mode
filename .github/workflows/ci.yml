@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        emacs: ["29.4", "30.2", "31.1"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: purcell/setup-emacs@master
+        with:
+          version: ${{ matrix.emacs }}
+      - uses: plumlang/setup-plum@v1
+      - name: Byte-compile, with warnings as errors
+        run: make compile
+      - name: Install package-lint from MELPA
+        run: |
+          emacs -Q --batch --eval "(progn
+            (require 'package)
+            (add-to-list 'package-archives '(\"melpa\" . \"https://melpa.org/packages/\") t)
+            (package-initialize)
+            (package-refresh-contents)
+            (package-install 'package-lint))"
+      - name: package-lint and checkdoc
+        run: make lint
+      - name: Build the tree-sitter grammar
+        # Needs an Emacs whose libtree-sitter reads ABI 15 grammars; the
+        # plum-ts-mode tests are skipped where it can't be loaded.
+        run: make grammar || true
+      - name: Tests
+        run: make test
