@@ -101,6 +101,27 @@ BRACE-FACE is the face of the braces of an interpolation."
 (ert-deftest plum-mode-faces ()
   (plum-test-faces #'plum-mode))
 
+(defun plum-test-step-and-throw (mode)
+  "Check `step' after a range and `throw' used as a value in MODE."
+  (with-temp-buffer
+    (insert "for n in 99..=0 step -1 {\n    drop(n)\n}\n"
+            "plant step = 2\n"
+            "plant evens = list(0..10 step step)\n"
+            "for step in steps {\n    drop(step - 1)\n}\n"
+            "plant v = maybe ?? throw ValueError(\"none\")\n")
+    (funcall mode)
+    (font-lock-ensure)
+    (should (eq (plum-test-face "step -1") 'font-lock-keyword-face))
+    (should (eq (plum-test-face "step step") 'font-lock-keyword-face))
+    (should-not (eq (plum-test-face "step)") 'font-lock-keyword-face))
+    (should-not (eq (plum-test-face "step = 2") 'font-lock-keyword-face))
+    (should-not (eq (plum-test-face "step in") 'font-lock-keyword-face))
+    (should-not (eq (plum-test-face "step - 1") 'font-lock-keyword-face))
+    (should (eq (plum-test-face "throw Value") 'font-lock-keyword-face))))
+
+(ert-deftest plum-mode-step-and-throw ()
+  (plum-test-step-and-throw #'plum-mode))
+
 (ert-deftest plum-mode-faces-2.4 ()
   (plum-test-faces-2.4 #'plum-mode 'font-lock-preprocessor-face))
 
@@ -285,6 +306,10 @@ BRACE-FACE is the face of the braces of an interpolation."
   (plum-test-with-sample #'plum-ts-mode
     ;; The code in a nested {width} is not string.
     (should-not (eq (plum-test-face "width}}|") 'font-lock-string-face))))
+
+(ert-deftest plum-ts-mode-step-and-throw ()
+  (skip-unless (and (plum-test-grammar-ready) (plum-ts-mode--grammar-has-step-p)))
+  (plum-test-step-and-throw #'plum-ts-mode))
 
 (ert-deftest plum-ts-mode-indentation ()
   (skip-unless (plum-test-grammar-ready))
