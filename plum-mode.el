@@ -311,6 +311,40 @@ a name."
                          (not (looking-at "[ \t]+\\(?:and\\|or\\|in\\|is\\|as\\)\\_>"))))))
     found))
 
+;; Tuples (plumlang 2.4).
+
+(defun plum--match-item-number (limit)
+  "Find the next tuple item number before LIMIT, as the 0 of `pair.0'.
+An item is plain digits after `.' or `?.' that follow a name, a closing
+bracket or another item, so `nested.0.1' is two items, not the float
+`0.1', while `3.14' and the range `0..10' are left alone.  Group 1 is
+the number."
+  (let (found)
+    (while (and (not found) (re-search-forward "\\.\\([0-9]+\\)" limit t))
+      (save-excursion
+        (save-match-data
+          (goto-char (match-beginning 0))
+          (if (memq (char-before) '(?\) ?\] ??))
+              (setq found t)
+            (let ((end (point)))
+              (skip-chars-backward "A-Za-z0-9_")
+              (setq found
+                    (and (< (point) end)
+                         (or (not (looking-at "[0-9]"))
+                             ;; Digits: an item only after another item's dot.
+                             (and (looking-at "[0-9]+\\.")
+                                  (eq (char-before) ?.)
+                                  (not (eq (char-before (1- (point))) ?.)))))))))))
+    found))
+
+(defun plum--tuple-pattern-end ()
+  "Return the end of the bracketed names that start just before point.
+For `plant (q, r) = ...' and `root (LOW, HIGH) = ...', with point after
+the `(', this is the position after the matching `)', or nil."
+  (save-excursion
+    (backward-char)
+    (ignore-errors (forward-sexp) (point))))
+
 (defvar plum-font-lock-keywords
   `(;; Declarations: the name after the keyword.
     (,(concat "\\_<branch[ \t]+\\(" plum--identifier "\\)")
@@ -321,6 +355,14 @@ a name."
      (1 'font-lock-constant-face))
     (,(concat "\\_<plant[ \t]+\\(" plum--identifier "\\)")
      (1 'font-lock-variable-name-face))
+    ;; `root (LOW, HIGH) = ...', `plant ((x, y), _) = ...': each name in
+    ;; the brackets is declared.
+    ("\\_<root[ \t]*("
+     (,plum--identifier (plum--tuple-pattern-end) nil
+      (0 'font-lock-constant-face)))
+    ("\\_<plant[ \t]*("
+     (,plum--identifier (plum--tuple-pattern-end) nil
+      (0 'font-lock-variable-name-face)))
     (,(concat "\\_<seed[ \t]+\\(\\.\\.?/[^ \t\n#]*\\|"
               plum--identifier "\\(?:\\." plum--identifier "\\)*\\)")
      (1 'font-lock-constant-face))
@@ -338,6 +380,9 @@ a name."
      (0 'font-lock-constant-face))
     (,(rx symbol-start (* "_") upper (* (in "A-Za-z0-9_")) symbol-end)
      (0 'font-lock-type-face))
+    ;; A tuple's item by number, `pair.0', before the numbers, so that
+    ;; `nested.0.1' is not read as the float `0.1'.
+    (plum--match-item-number (1 'font-lock-number-face))
     ;; Numbers.
     (,(rx symbol-start
           (or (seq "0" (in "xX") xdigit (* (? "_") xdigit))

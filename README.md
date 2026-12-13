@@ -17,7 +17,11 @@ and a `{width}` or `{precision}` nested in a format, as in
 `"{x:>{w}.{p}f}"`), `"""` strings, and raw strings `r"..."` and
 `r"""..."""`, which have no escapes and no interpolations. `step` is a
 keyword after a range (`99..=0 step -1`) and a name elsewhere; in
-`plum-ts-mode` that needs a tree-sitter-plum newer than 1.0.2.
+`plum-ts-mode` that needs a tree-sitter-plum newer than 1.0.2. The names
+a tuple is taken apart into, `plant (q, r) = ...` and `root (LOW, HIGH) =
+...`, are declared like the name after `plant` or `root` (in
+`plum-ts-mode` with a tree-sitter-plum that has tuples), and a tuple's
+item by number is a number: `nested.0.1` is two items, not a float.
 
 ## Install
 

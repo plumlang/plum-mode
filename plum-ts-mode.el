@@ -204,6 +204,31 @@ code.  OVERRIDE, START and END are as in `treesit-fontify-with-override'."
       (progn (treesit-query-compile 'plum '((range_expression "step" @step)) t) t)
     (treesit-query-error nil)))
 
+(defvar plum-ts-mode--tuple-font-lock-settings
+  (treesit-font-lock-rules
+   :language 'plum
+   :feature 'definition
+   :override t
+   '((constant_declaration
+      name: (tuple_pattern [(identifier) (wildcard)] @font-lock-constant-face))
+     (constant_declaration
+      name: (tuple_pattern
+             (tuple_pattern [(identifier) (wildcard)] @font-lock-constant-face)))
+     (variable_declaration
+      name: (tuple_pattern [(identifier) (wildcard)] @font-lock-variable-name-face))
+     (variable_declaration
+      name: (tuple_pattern
+             (tuple_pattern [(identifier) (wildcard)] @font-lock-variable-name-face)))))
+  "Highlighting for `plant (q, r) = ...', which older grammars do not have.
+Each name in the brackets, one level of nested brackets included, is
+declared like the name after `plant' or `root'.")
+
+(defun plum-ts-mode--grammar-has-tuples-p ()
+  "Return non-nil if the installed grammar knows tuple patterns."
+  (condition-case nil
+      (progn (treesit-query-compile 'plum '((tuple_pattern) @tuple) t) t)
+    (treesit-query-error nil)))
+
 (defun plum-ts-mode--grammar-has-raw-strings-p ()
   "Return non-nil if the installed grammar knows raw strings.
 Older versions of tree-sitter-plum do not have the `raw_string' node."
@@ -252,7 +277,9 @@ Older versions of tree-sitter-plum do not have the `raw_string' node."
                         (and (plum-ts-mode--grammar-has-raw-strings-p)
                              plum-ts-mode--raw-string-font-lock-settings)
                         (and (plum-ts-mode--grammar-has-step-p)
-                             plum-ts-mode--step-font-lock-settings)))
+                             plum-ts-mode--step-font-lock-settings)
+                        (and (plum-ts-mode--grammar-has-tuples-p)
+                             plum-ts-mode--tuple-font-lock-settings)))
     (setq-local treesit-font-lock-feature-list
                 '((comment definition)
                   (keyword string type)
