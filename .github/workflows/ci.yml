@@ -36,7 +36,9 @@ jobs:
         run: make lint
       - name: Build the tree-sitter grammar
         # Needs an Emacs whose libtree-sitter reads ABI 15 grammars; the
-        # plum-ts-mode tests are skipped where it can't be loaded.
-        run: make grammar || true
+        # plum-ts-mode tests are skipped where it can't be loaded. It is
+        # built from tree-sitter-plum's main branch, which knows the syntax
+        # in test/sample.plum ahead of a release of the grammar.
+        run: make grammar GRAMMAR_REVISION=main || true
       - name: Tests
         run: make test
