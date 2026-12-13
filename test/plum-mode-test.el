@@ -122,6 +122,37 @@ BRACE-FACE is the face of the braces of an interpolation."
 (ert-deftest plum-mode-step-and-throw ()
   (plum-test-step-and-throw #'plum-mode))
 
+(defun plum-test-tuples (mode)
+  "Check tuple declarations and items by number in MODE."
+  (with-temp-buffer
+    (insert "plant (q, r) = divmod(17, 5)\n"
+            "root (LOW, HIGH) = (1, 10)\n"
+            "plant ((x, y), _) = ((1, 2), \"x\")\n"
+            "plant (w, h): (float, float) = (2, 3)\n"
+            "drop(pair.0, pair?.1, nested.0.1, 0..10, 3.14)\n")
+    (funcall mode)
+    (font-lock-ensure)
+    (should (eq (plum-test-face "q, r") 'font-lock-variable-name-face))
+    (should (eq (plum-test-face "r) =") 'font-lock-variable-name-face))
+    (should (eq (plum-test-face "LOW") 'font-lock-constant-face))
+    (should (eq (plum-test-face "HIGH") 'font-lock-constant-face))
+    (should (eq (plum-test-face "x, y") 'font-lock-variable-name-face))
+    (should (eq (plum-test-face "y)") 'font-lock-variable-name-face))
+    (should (eq (plum-test-face "_)") 'font-lock-variable-name-face))
+    (should (eq (plum-test-face "h): (") 'font-lock-variable-name-face))
+    (should-not (eq (plum-test-face "float,") 'font-lock-variable-name-face))
+    (should (eq (plum-test-face "pair.0" 5) 'font-lock-number-face))
+    (should (eq (plum-test-face "?.1" 2) 'font-lock-number-face))
+    ;; `nested.0.1' is two items, not the float `0.1'.
+    (should (eq (plum-test-face "nested.0.1" 7) 'font-lock-number-face))
+    (should-not (eq (plum-test-face "nested.0.1" 8) 'font-lock-number-face))
+    (should (eq (plum-test-face "nested.0.1" 9) 'font-lock-number-face))
+    (should (eq (plum-test-face "10,") 'font-lock-number-face))
+    (should (eq (plum-test-face "3.14" 1) 'font-lock-number-face))))
+
+(ert-deftest plum-mode-tuples ()
+  (plum-test-tuples #'plum-mode))
+
 (ert-deftest plum-mode-faces-2.4 ()
   (plum-test-faces-2.4 #'plum-mode 'font-lock-preprocessor-face))
 
@@ -310,6 +341,10 @@ BRACE-FACE is the face of the braces of an interpolation."
 (ert-deftest plum-ts-mode-step-and-throw ()
   (skip-unless (and (plum-test-grammar-ready) (plum-ts-mode--grammar-has-step-p)))
   (plum-test-step-and-throw #'plum-ts-mode))
+
+(ert-deftest plum-ts-mode-tuples ()
+  (skip-unless (and (plum-test-grammar-ready) (plum-ts-mode--grammar-has-tuples-p)))
+  (plum-test-tuples #'plum-ts-mode))
 
 (ert-deftest plum-ts-mode-indentation ()
   (skip-unless (plum-test-grammar-ready))
