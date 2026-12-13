@@ -99,7 +99,7 @@ LIMIT, nil if it is not (point is then at LIMIT)."
     (= depth 0)))
 
 (defun plum--looking-at-raw-string ()
-  "Return non-nil if a raw string, r\"...\" or r\"\"\"...\"\"\", starts at point.
+  "Return non-nil if point is at a raw string, r\"...\" or r\"\"\"...\"\"\".
 The `r' is a prefix only at the start of a token: in bar\"x\" it ends a name."
   (and (looking-at "r\"")
        (not (memq (char-syntax (or (char-before) ?\s)) '(?w ?_)))))
@@ -117,7 +117,7 @@ leave point at the end of the line (r\"...\") or at LIMIT and return nil."
       (search-forward "\"" (min limit (line-end-position)) 'move))))
 
 (defun plum--raw-string-p (pos)
-  "Return non-nil if the string that starts at POS is a raw string.
+  "Return non-nil if the string beginning at POS is a raw string.
 POS is the start of a string, as in the 8th element of `syntax-ppss'."
   (eq (char-after pos) ?r))
 
