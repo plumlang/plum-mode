@@ -70,6 +70,18 @@
   (concat "\\`" (regexp-opt plum-builtin-types) "\\'")
   "A regexp matching the name of a built-in type.")
 
+(defun plum-ts-mode--fontify-format (node override start end &rest _)
+  "Fontify the format NODE as a string, except the code nested in it.
+A {width} or {precision} in a format is an interpolation, highlighted as
+code.  OVERRIDE, START and END are as in `treesit-fontify-with-override'."
+  (let ((from (treesit-node-start node)))
+    (dolist (child (treesit-node-children node t))
+      (treesit-fontify-with-override
+       from (treesit-node-start child) 'font-lock-string-face override start end)
+      (setq from (treesit-node-end child)))
+    (treesit-fontify-with-override
+     from (treesit-node-end node) 'font-lock-string-face override start end)))
+
 (defvar plum-ts-mode--font-lock-settings
   (treesit-font-lock-rules
    :language 'plum
@@ -86,7 +98,7 @@
    :feature 'string
    '((string ["\"" "\"\"\""] @font-lock-string-face)
      (string_content) @font-lock-string-face
-     (format_specifier) @font-lock-string-face
+     (format_specifier) @plum-ts-mode--fontify-format
      (interpolation ["{" "}"] @font-lock-misc-punctuation-face)
      (seed_statement path: (relative_path) @font-lock-string-face))
 
@@ -172,12 +184,28 @@
    '((identifier) @font-lock-variable-use-face))
   "Tree-sitter highlighting for `plum-ts-mode'.")
 
+(defvar plum-ts-mode--raw-string-font-lock-settings
+  (treesit-font-lock-rules
+   :language 'plum
+   :feature 'string
+   '((raw_string) @font-lock-string-face))
+  "Highlighting for raw strings, which older grammars do not have.")
+
+(defun plum-ts-mode--grammar-has-raw-strings-p ()
+  "Return non-nil if the installed grammar knows raw strings.
+Older versions of tree-sitter-plum do not have the `raw_string' node."
+  (condition-case nil
+      (progn (treesit-query-compile 'plum '((raw_string) @raw) t) t)
+    (treesit-query-error nil)))
+
 ;;; Indentation
 
 (defvar plum-ts-mode--indent-rules
   `((plum
      ((parent-is "source_file") column-0 0)
-     ((parent-is ,(rx bos (or "string" "string_content" "block_comment") eos))
+     ((parent-is ,(rx bos (or "string" "string_content" "raw_string"
+                              "block_comment")
+                      eos))
       no-indent 0)
      ((node-is ,(rx bos (or "}" "]" ")") eos)) parent-bol 0)
      ((parent-is ,(rx bos (or "block" "tree_body" "kind_body" "match_block"
@@ -206,7 +234,10 @@
   (plum--setup-common)
   (when (treesit-ready-p 'plum)
     (treesit-parser-create 'plum)
-    (setq-local treesit-font-lock-settings plum-ts-mode--font-lock-settings)
+    (setq-local treesit-font-lock-settings
+                (append plum-ts-mode--font-lock-settings
+                        (and (plum-ts-mode--grammar-has-raw-strings-p)
+                             plum-ts-mode--raw-string-font-lock-settings)))
     (setq-local treesit-font-lock-feature-list
                 '((comment definition)
                   (keyword string type)

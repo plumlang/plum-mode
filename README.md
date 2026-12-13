@@ -12,8 +12,10 @@ Two major modes are included:
 | `plum-ts-mode` | Emacs 29.1+ built with tree-sitter, and the [tree-sitter-plum](https://github.com/plumlang/tree-sitter-plum) grammar | the syntax tree |
 
 Both modes highlight nested `#[ ... ]#` block comments, `##` doc comments,
-strings with `{interpolation}` (including strings inside interpolations)
-and `"""` strings.
+strings with `{interpolation}` (including strings inside interpolations,
+and a `{width}` or `{precision}` nested in a format, as in
+`"{x:>{w}.{p}f}"`), `"""` strings, and raw strings `r"..."` and
+`r"""..."""`, which have no escapes and no interpolations.
 
 ## Install
 
@@ -82,6 +84,9 @@ then use `plum-ts-mode` for `.plum` files:
 (add-to-list 'major-mode-remap-alist '(plum-mode . plum-ts-mode))
 ```
 
+Raw strings need a tree-sitter-plum with the `raw_string` node (newer
+than 1.0.2); with an older grammar the rest works as before.
+
 The grammar is built for tree-sitter ABI 15, which needs an Emacs linked
 against libtree-sitter 0.25 or later. Check with
 `M-: (treesit-library-abi-version)`: it must return 15.
@@ -106,7 +111,7 @@ properties, operators and variables), Imenu, and defun navigation
 ```
 make compile   # byte-compile, warnings are errors
 make lint      # package-lint and checkdoc (needs package-lint)
-make grammar   # build tree-sitter-plum into .grammar/
+make grammar   # build tree-sitter-plum into .grammar/ (GRAMMAR_REVISION=main for its main branch)
 make test      # ERT tests; those needing plum or the grammar are skipped without them
 ```
 

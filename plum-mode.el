@@ -30,8 +30,8 @@
 ;; files, `*.plum'.
 ;;
 ;; - Highlighting of keywords, declarations, types, constants, numbers,
-;;   strings with {interpolation}, `#' comments, nested `#[ ... ]#'
-;;   block comments and `##' doc comments.
+;;   strings with {interpolation}, raw strings r"..." and r"""...""",
+;;   `#' comments, nested `#[ ... ]#' block comments and `##' doc comments.
 ;; - Indentation by brackets.
 ;; - `plum-format-buffer' (C-c C-f) runs `plum fmt --stdin';
 ;;   `plum-format-on-save-mode' runs it before every save.
@@ -98,6 +98,29 @@ LIMIT, nil if it is not (point is then at LIMIT)."
       (setq depth (if (equal (match-string 0) "#[") (1+ depth) (1- depth))))
     (= depth 0)))
 
+(defun plum--looking-at-raw-string ()
+  "Return non-nil if a raw string, r\"...\" or r\"\"\"...\"\"\", starts at point.
+The `r' is a prefix only at the start of a token: in bar\"x\" it ends a name."
+  (and (looking-at "r\"")
+       (not (memq (char-syntax (or (char-before) ?\s)) '(?w ?_)))))
+
+(defun plum--skip-raw-string (limit)
+  "Move past the raw string whose `r' is at point.
+Nothing in it is an escape or an interpolation.  r\"...\" ends at the
+next quote and cannot span lines; r\"\"\"...\"\"\" ends at the first three
+quotes.  Return non-nil if the string is closed before LIMIT; otherwise
+leave point at the end of the line (r\"...\") or at LIMIT and return nil."
+  (let ((triple (looking-at "r\"\"\"")))
+    (forward-char (if triple 4 2))
+    (if triple
+        (search-forward "\"\"\"" limit 'move)
+      (search-forward "\"" (min limit (line-end-position)) 'move))))
+
+(defun plum--raw-string-p (pos)
+  "Return non-nil if the string that starts at POS is a raw string.
+POS is the start of a string, as in the 8th element of `syntax-ppss'."
+  (eq (char-after pos) ?r))
+
 (defun plum--skip-string (triple limit)
   "Move past the string literal whose opening quote point is just after.
 TRIPLE is non-nil for a \"\"\" string.  Interpolations, {...}, may hold
@@ -125,6 +148,8 @@ nil."
          ((and (> depth 0) (eq c ?}))
           (setq depth (1- depth))
           (forward-char 1))
+         ((and (> depth 0) (plum--looking-at-raw-string))
+          (plum--skip-raw-string limit))
          ((and (> depth 0) (eq c ?\"))
           (let ((inner-triple (looking-at "\"\"\"")))
             (forward-char (if inner-triple 3 1))
@@ -136,7 +161,9 @@ nil."
   "Mark the strings and block comments between START and END.
 A string becomes a pair of string fences, so that quotes inside its
 {interpolations} do not end it; a block comment becomes a pair of
-comment fences around its nested parts."
+comment fences around its nested parts.  The fences of a raw string
+are its `r' and its last quote, and its backslashes are ordinary
+characters."
   (goto-char start)
   ;; If START is inside a string or block comment, scan it again from its
   ;; beginning.
@@ -147,12 +174,25 @@ comment fences around its nested parts."
       (goto-char (nth 8 ppss))))
   (let ((limit (point-max)))
     (while (and (< (point) end)
-                (re-search-forward (rx (or "\"" "#[")) end t))
+                (re-search-forward (rx (or (seq symbol-start "r\"") "\"" "#[")) end t))
       (let* ((beg (match-beginning 0))
              (ppss (save-excursion (syntax-ppss beg))))
         (cond
          ;; Inside a comment, or an ordinary string ("#[" in a string).
          ((or (nth 4 ppss) (nth 3 ppss)))
+         ((eq (char-after beg) ?r)
+          (goto-char beg)
+          (if (plum--skip-raw-string limit)
+              (let ((close (1- (point))))
+                (plum--put-fence beg "|")
+                (plum--put-fence close "|")
+                (save-excursion
+                  (goto-char beg)
+                  (while (search-forward "\\" close t)
+                    (plum--put-fence (1- (point)) "."))))
+            ;; Unclosed: leave it to the syntax table and go on.
+            (goto-char (min (point) (line-end-position 1)))
+            (when (< (point) (+ beg 2)) (goto-char (+ beg 2)))))
          ((eq (char-after beg) ?#)
           (if (plum--skip-block-comment limit)
               (progn (plum--put-fence beg "!")
@@ -197,23 +237,51 @@ comment fences around its nested parts."
 (defun plum--match-interpolation (limit)
   "Find the next {interpolation} in a string before LIMIT.
 Set the match data to the braces: group 1 the opening one, group 2 the
-closing one."
+closing one.  Groups 3 and 4, and 5 and 6, are the braces of the first
+two {expressions} nested in its format, for a width and a precision, as
+in \"{x:>{width}.{digits}}\"; they may be unset.  Raw strings have no
+interpolations."
   (let (found)
     (while (and (not found) (re-search-forward "{" limit t))
-      (let ((open (match-beginning 0)))
-        (when (and (nth 3 (save-excursion (syntax-ppss open)))
+      (let* ((open (match-beginning 0))
+             (ppss (save-excursion (syntax-ppss open))))
+        (when (and (nth 3 ppss)
+                   (not (plum--raw-string-p (nth 8 ppss)))
                    (not (eq (char-before open) ?\\)))
-          (let ((depth 1))
+          (let ((depth 1) (brackets 0) (quoted nil) (format nil) (nested nil))
             (while (and (> depth 0) (< (point) limit))
               (let ((c (char-after)))
                 (cond ((eq c ?\\) (forward-char 1))
-                      ((eq c ?{) (setq depth (1+ depth)))
-                      ((eq c ?}) (setq depth (1- depth)))))
+                      ((and (= depth 1) (not quoted) (plum--looking-at-raw-string))
+                       (plum--skip-raw-string limit)
+                       (backward-char 1))
+                      ((eq c ?{)
+                       (setq depth (1+ depth))
+                       (when (and format (not quoted) (= depth 2))
+                         (push (point) nested)))
+                      ((eq c ?})
+                       (setq depth (1- depth))
+                       (when (and format (not quoted) (= depth 1))
+                         (push (point) nested)))
+                      ((or (> depth 1) (and quoted (not (eq c ?\")))))
+                      ((eq c ?\") (setq quoted (not quoted)))
+                      ((memq c '(?\( ?\[)) (setq brackets (1+ brackets)))
+                      ((memq c '(?\) ?\])) (setq brackets (1- brackets)))
+                      ;; A `:' at the top of the interpolation starts its format.
+                      ((and (eq c ?:) (= brackets 0)) (setq format t))))
               (forward-char 1))
             (when (= depth 0)
-              (set-match-data (list open (point)
-                                    open (1+ open)
-                                    (1- (point)) (point)))
+              (let ((braces (list open (point)
+                                  open (1+ open)
+                                  (1- (point)) (point))))
+                (setq nested (nreverse nested))
+                (dotimes (_ 2)
+                  (let ((o (pop nested)) (c (pop nested)))
+                    (setq braces (append braces
+                                         (if (and o c)
+                                             (list o (1+ o) c (1+ c))
+                                           (list nil nil nil nil))))))
+                (set-match-data braces))
               (setq found t))))))
     found))
 
@@ -225,8 +293,9 @@ closing one."
                  (rx "\\" (or (in "ntr0\\\"{}")
                               (seq "u{" (** 1 6 hex-digit) "}")))
                  limit t))
-      (when (nth 3 (save-excursion (syntax-ppss (match-beginning 0))))
-        (setq found t)))
+      (let ((ppss (save-excursion (syntax-ppss (match-beginning 0)))))
+        (when (and (nth 3 ppss) (not (plum--raw-string-p (nth 8 ppss))))
+          (setq found t))))
     found))
 
 (defvar plum-font-lock-keywords
@@ -268,11 +337,16 @@ closing one."
     ;; Calls of other functions.
     (,(concat "\\_<\\(" plum--identifier "\\)[ \t]*(")
      (1 'font-lock-function-call-face))
-    ;; Inside strings: escapes and the braces of interpolations.
+    ;; Inside strings: escapes and the braces of interpolations, and of
+    ;; the {width} and {precision} in their formats.
     (plum--match-escape (0 'font-lock-escape-face t))
     (plum--match-interpolation
      (1 'font-lock-preprocessor-face t)
-     (2 'font-lock-preprocessor-face t)))
+     (2 'font-lock-preprocessor-face t)
+     (3 'font-lock-preprocessor-face t t)
+     (4 'font-lock-preprocessor-face t t)
+     (5 'font-lock-preprocessor-face t t)
+     (6 'font-lock-preprocessor-face t t)))
   "Highlighting for `plum-mode'.")
 
 (defun plum-font-lock-syntactic-face-function (state)

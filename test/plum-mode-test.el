@@ -66,8 +66,67 @@
     (should (eq (plum-test-face "spawn (") 'font-lock-keyword-face))
     (should (eq (plum-test-face "weak Node") 'font-lock-keyword-face))))
 
+(defun plum-test-faces-2.4 (mode brace-face)
+  "Check the highlighting of the syntax new in Plumlang 2.4 in MODE.
+BRACE-FACE is the face of the braces of an interpolation."
+  (plum-test-with-sample mode
+    ;; A nested {width} or {precision} in a format is code, like an
+    ;; interpolation; the format text around it stays a string.
+    (should (eq (plum-test-face "{width}}|") brace-face))
+    (should (eq (plum-test-face "}}|" 0) brace-face))
+    (should (eq (plum-test-face "{count + 2}f") brace-face))
+    (should (eq (plum-test-face ".{count + 2}f") 'font-lock-string-face))
+    (should (eq (plum-test-face "f}|") 'font-lock-string-face))
+    (should (eq (plum-test-face "{width * 2}") brace-face))
+    ;; Raw strings: no escapes and no interpolations; r"..." ends at the
+    ;; next quote, so a backslash before it is just a character.
+    (should (eq (plum-test-face "r\"^") 'font-lock-string-face))
+    (should (eq (plum-test-face "\\d+") 'font-lock-string-face))
+    (should (eq (plum-test-face "{2,3}") 'font-lock-string-face))
+    (should (eq (plum-test-face "# not a comment\"\nplant folder") 'font-lock-string-face))
+    (should (eq (plum-test-face "\\\"\n" 0) 'font-lock-string-face))
+    (should (eq (plum-test-face "plant doc") 'font-lock-keyword-face))
+    (should (eq (plum-test-face "{\"name\": \"plum\", \"path") 'font-lock-string-face))
+    (should (eq (plum-test-face "\\plum\\\"}") 'font-lock-string-face))
+    (should (eq (plum-test-face "plant raw_block") 'font-lock-keyword-face))
+    (should (eq (plum-test-face "\\n stays") 'font-lock-string-face))
+    (should (eq (plum-test-face "{braces} stay") 'font-lock-string-face))
+    (should (eq (plum-test-face "Operators") 'font-lock-comment-face))
+    ;; Match arms on one line, separated by commas.
+    (should (eq (plum-test-face "match count {") 'font-lock-keyword-face))
+    (should (eq (plum-test-face "\"few\"") 'font-lock-string-face))
+    (should (eq (plum-test-face "else => \"many\"") 'font-lock-keyword-face))
+    (should (eq (plum-test-face "\"many\" }") 'font-lock-string-face))))
+
 (ert-deftest plum-mode-faces ()
   (plum-test-faces #'plum-mode))
+
+(ert-deftest plum-mode-faces-2.4 ()
+  (plum-test-faces-2.4 #'plum-mode 'font-lock-preprocessor-face))
+
+(ert-deftest plum-mode-raw-strings ()
+  (with-temp-buffer
+    (insert "plant a = r\"C:\\\" # after a raw string\n"
+            "plant b = bar\"x\" # after a name and a string\n"
+            "plant c = \"{r\"}\"} # in the string\"\nplant d = 1\n"
+            "plant e = r\"\"\"\n  \\ \"\" { #\n  \"\"\"\nplant f = 2\n"
+            "plant g = r\"{x}\\n\"\n")
+    (plum-mode)
+    (font-lock-ensure)
+    (should (eq (plum-test-face "after a raw string") 'font-lock-comment-face))
+    (should (eq (plum-test-face "bar\"") nil))
+    (should (eq (plum-test-face "after a name") 'font-lock-comment-face))
+    (should (eq (plum-test-face "in the string") 'font-lock-string-face))
+    (should (eq (plum-test-face "plant d") 'font-lock-keyword-face))
+    (should (eq (plum-test-face "\\ \"\" {") 'font-lock-string-face))
+    (should (eq (plum-test-face "plant f") 'font-lock-keyword-face))
+    (should (eq (plum-test-face "{x}") 'font-lock-string-face))
+    (should (eq (plum-test-face "\\n\"\n") 'font-lock-string-face))
+    ;; forward-sexp goes over a raw string whose last character is a backslash.
+    (goto-char (point-min))
+    (search-forward "= ")
+    (forward-sexp)
+    (should (looking-at " # after a raw string"))))
 
 (ert-deftest plum-mode-sexp-skips-strings-and-comments ()
   (plum-test-with-sample #'plum-mode
@@ -135,6 +194,20 @@
 (ert-deftest plum-mode-indentation ()
   (plum-test-indentation #'plum-mode))
 
+(defun plum-test-raw-string-indentation (mode)
+  "Check that MODE leaves the lines of a raw string as they are."
+  (with-temp-buffer
+    (insert "branch f() {\nplant s = r\"\"\"\n  keep \\\n      this\n\"\"\"\n"
+            "plant t = 1\n}\n")
+    (funcall mode)
+    (indent-region (point-min) (point-max))
+    (should (equal (buffer-string)
+                   (concat "branch f() {\n    plant s = r\"\"\"\n  keep \\\n"
+                           "      this\n\"\"\"\n    plant t = 1\n}\n")))))
+
+(ert-deftest plum-mode-raw-string-indentation ()
+  (plum-test-raw-string-indentation #'plum-mode))
+
 (ert-deftest plum-mode-format-buffer ()
   (skip-unless (executable-find plum-command))
   (with-temp-buffer
@@ -201,9 +274,25 @@
   (skip-unless (plum-test-grammar-ready))
   (plum-test-faces #'plum-ts-mode))
 
+(defun plum-test-grammar-2.4-ready ()
+  "Return non-nil if the grammar can be loaded and knows Plumlang 2.4."
+  (and (plum-test-grammar-ready)
+       (plum-ts-mode--grammar-has-raw-strings-p)))
+
+(ert-deftest plum-ts-mode-faces-2.4 ()
+  (skip-unless (plum-test-grammar-2.4-ready))
+  (plum-test-faces-2.4 #'plum-ts-mode 'font-lock-misc-punctuation-face)
+  (plum-test-with-sample #'plum-ts-mode
+    ;; The code in a nested {width} is not string.
+    (should-not (eq (plum-test-face "width}}|") 'font-lock-string-face))))
+
 (ert-deftest plum-ts-mode-indentation ()
   (skip-unless (plum-test-grammar-ready))
   (plum-test-indentation #'plum-ts-mode))
+
+(ert-deftest plum-ts-mode-raw-string-indentation ()
+  (skip-unless (plum-test-grammar-2.4-ready))
+  (plum-test-raw-string-indentation #'plum-ts-mode))
 
 (ert-deftest plum-ts-mode-imenu ()
   (skip-unless (plum-test-grammar-ready))
