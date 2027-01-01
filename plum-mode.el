@@ -166,9 +166,14 @@ starts again around the code of its interpolations."
          ((and (> depth 0) (plum--looking-at-raw-string))
           (plum--skip-raw-string limit))
          ((and (> depth 0) (not format) (eq c ?\"))
-          (let ((inner-triple (looking-at "\"\"\"")))
+          ;; A string inside an interpolation gets fences of its own, and
+          ;; so does the code in its own interpolations.
+          (let ((inner-triple (looking-at "\"\"\""))
+                (open (point)))
             (forward-char (if inner-triple 3 1))
-            (plum--skip-string inner-triple limit)))
+            (when (and (plum--skip-string inner-triple limit record) record)
+              (push open plum--fences)
+              (push (1- (point)) plum--fences))))
          ((and (= depth 1) (not format) (memq c '(?\( ?\[)))
           (setq brackets (1+ brackets))
           (forward-char 1))
@@ -204,6 +209,11 @@ characters."
                 (re-search-forward (rx (or (seq symbol-start "r\"") "\"" "#[")) end t))
       (let* ((beg (match-beginning 0))
              (ppss (save-excursion (syntax-ppss beg))))
+        ;; Outside strings a backslash escapes nothing (the lexer reports
+        ;; it), so it must not hide the fence put on the character after it.
+        (when (and (not (or (nth 4 ppss) (nth 3 ppss)))
+                   (eq (char-before beg) ?\\))
+          (plum--put-fence (1- beg) "."))
         (cond
          ;; Inside a comment, or an ordinary string ("#[" in a string).
          ((or (nth 4 ppss) (nth 3 ppss)))
