@@ -180,6 +180,44 @@ BRACE-FACE is the face of the braces of an interpolation."
     (forward-sexp)
     (should (looking-at " # after a raw string"))))
 
+(ert-deftest plum-mode-interpolations-are-code ()
+  ;; The code in an {interpolation} is highlighted as code; a format after
+  ;; its `:' is text again, with {width} and {precision} code inside.
+  (with-temp-buffer
+    (insert "plant a = \"total {count + 1} of {xs.len()} items\"\n"
+            "plant b = \"{x:>8} {y:<{w}.{p}f}\"\n"
+            "plant c = \"{m[1:2]} {\"inner\"} {good}\"\n")
+    (plum-mode)
+    (font-lock-ensure)
+    (should (eq (plum-test-face "total") 'font-lock-string-face))
+    (should (null (plum-test-face "count")))
+    (should (eq (plum-test-face "1}") 'font-lock-number-face))
+    (should (null (plum-test-face "xs.len")))
+    (should (eq (plum-test-face " items") 'font-lock-string-face))
+    (should (eq (plum-test-face ">8") 'font-lock-string-face))
+    (should (null (plum-test-face "w}")))
+    (should (eq (plum-test-face ".{p}") 'font-lock-string-face))
+    (should (eq (plum-test-face "f}\"") 'font-lock-string-face))
+    ;; A `:' inside brackets is not a format; a string inside is a string.
+    (should (eq (plum-test-face "2]}") 'font-lock-number-face))
+    (should (eq (plum-test-face "inner") 'font-lock-string-face))
+    (should (eq (plum-test-face "good}") 'font-lock-constant-face))))
+
+(ert-deftest plum-mode-unclosed-string-ends-with-its-line ()
+  ;; As in the Plumlang lexer, a string without its closing quote ends with
+  ;; its line instead of running on to the next quote.
+  (with-temp-buffer
+    (insert "plant a = \"no end\nplant b = 1\nplant c = \"x\"\n"
+            "plant d = r\"raw no end\nplant e = 2\n")
+    (plum-mode)
+    (font-lock-ensure)
+    (should (eq (plum-test-face "no end") 'font-lock-string-face))
+    (should (eq (plum-test-face "plant b") 'font-lock-keyword-face))
+    (should (eq (plum-test-face "1\n") 'font-lock-number-face))
+    (should (eq (plum-test-face "\"x\"") 'font-lock-string-face))
+    (should (eq (plum-test-face "raw no end") 'font-lock-string-face))
+    (should (eq (plum-test-face "plant e") 'font-lock-keyword-face))))
+
 (ert-deftest plum-mode-sexp-skips-strings-and-comments ()
   (plum-test-with-sample #'plum-mode
     ;; From the `{' of the `trait Named' body, forward-sexp lands on its `}'.
