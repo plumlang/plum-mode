@@ -121,18 +121,25 @@ leave point at the end of the line (r\"...\") or at LIMIT and return nil."
 POS is the start of a string, as in the 8th element of `syntax-ppss'."
   (eq (char-after pos) ?r))
 
-(defun plum--skip-string (triple limit)
+(defvar plum--fences nil
+  "Positions where `plum--skip-string' found the string to stop or restart.
+Each is the brace that opens or closes an {interpolation}, or the `:'
+that starts its format: the code inside an interpolation is not part of
+the string, while a format is.")
+
+(defun plum--skip-string (triple limit &optional record)
   "Move past the string literal whose opening quote point is just after.
 TRIPLE is non-nil for a \"\"\" string.  Interpolations, {...}, may hold
 code with brackets and strings of their own.  Return non-nil if the
 string is closed before LIMIT; otherwise leave point at the end of the
 line (an ordinary string) or at LIMIT (a triple-quoted one) and return
-nil."
-  (let ((depth 0) (done nil) (closed nil))
+nil.  With RECORD, push onto `plum--fences' where the string stops and
+starts again around the code of its interpolations."
+  (let ((depth 0) (done nil) (closed nil) (brackets 0) (format nil))
     (while (and (not done) (< (point) limit))
       (let ((c (char-after)))
         (cond
-         ((and (= depth 0) (eq c ?\\))
+         ((and (or (= depth 0) (and format (= depth 1))) (eq c ?\\))
           (forward-char (min 2 (- limit (point)))))
          ((and (= depth 0) triple (looking-at "\"\"\""))
           (forward-char 3)
@@ -143,17 +150,37 @@ nil."
          ((and (not triple) (eq c ?\n))
           (setq done t))
          ((eq c ?{)
+          (when (and record (or (= depth 0) (and format (= depth 1))))
+            (push (point) plum--fences))
+          (when (= depth 0) (setq brackets 0 format nil))
           (setq depth (1+ depth))
           (forward-char 1))
          ((and (> depth 0) (eq c ?}))
           (setq depth (1- depth))
+          (when (and record
+                     (or (and (= depth 0) (not format))
+                         (and format (= depth 1))))
+            (push (point) plum--fences))
+          (when (= depth 0) (setq format nil))
           (forward-char 1))
          ((and (> depth 0) (plum--looking-at-raw-string))
           (plum--skip-raw-string limit))
-         ((and (> depth 0) (eq c ?\"))
+         ((and (> depth 0) (not format) (eq c ?\"))
           (let ((inner-triple (looking-at "\"\"\"")))
             (forward-char (if inner-triple 3 1))
             (plum--skip-string inner-triple limit)))
+         ((and (= depth 1) (not format) (memq c '(?\( ?\[)))
+          (setq brackets (1+ brackets))
+          (forward-char 1))
+         ((and (= depth 1) (not format) (memq c '(?\) ?\])))
+          (setq brackets (1- brackets))
+          (forward-char 1))
+         ;; A `:' at the top of an interpolation starts its format, which is
+         ;; text again (with {width} and {precision} code inside).
+         ((and (= depth 1) (not format) (= brackets 0) (eq c ?:))
+          (setq format t)
+          (when record (push (point) plum--fences))
+          (forward-char 1))
          (t (forward-char 1)))))
     closed))
 
@@ -190,7 +217,10 @@ characters."
                   (goto-char beg)
                   (while (search-forward "\\" close t)
                     (plum--put-fence (1- (point)) "."))))
-            ;; Unclosed: leave it to the syntax table and go on.
+            ;; Unclosed: r"..." ends with its line, r"""...""" with the buffer.
+            (if (save-excursion (goto-char beg) (looking-at "r\"\"\""))
+                (plum--put-fence beg "|")
+              (plum--unclosed-string beg))
             (goto-char (min (point) (line-end-position 1)))
             (when (< (point) (+ beg 2)) (goto-char (+ beg 2)))))
          ((eq (char-after beg) ?#)
@@ -200,14 +230,30 @@ characters."
             ;; An unclosed block comment runs to the end of the buffer.
             (plum--put-fence beg "!")))
          (t
-          (let ((triple (save-excursion (goto-char beg) (looking-at "\"\"\""))))
+          (let ((triple (save-excursion (goto-char beg) (looking-at "\"\"\"")))
+                (plum--fences nil))
             (goto-char (+ beg (if triple 3 1)))
-            (if (plum--skip-string triple limit)
+            (if (plum--skip-string triple limit t)
                 (progn (plum--put-fence beg "|")
+                       (dolist (f plum--fences) (plum--put-fence f "|"))
                        (plum--put-fence (1- (point)) "|"))
-              ;; Unclosed: leave it to the syntax table and go on.
+              (if triple
+                  ;; An unclosed """ string runs to the end of the buffer.
+                  (plum--put-fence beg "|")
+                ;; An unclosed string ends with its line, as in the lexer.
+                (plum--unclosed-string beg))
               (goto-char (min (point) (line-end-position 1)))
               (when (< (point) (1+ beg)) (goto-char (1+ beg)))))))))))
+
+(defun plum--unclosed-string (beg)
+  "Mark a string from BEG that is not closed on its line.
+The Plumlang lexer ends such a string at the end of the line (and
+reports it), so the string stops there instead of running on to the
+next quote."
+  (plum--put-fence beg "|")
+  (let ((eol (save-excursion (goto-char beg) (line-end-position))))
+    (when (< eol (point-max))
+      (plum--put-fence eol "|"))))
 
 ;;; Font lock
 
