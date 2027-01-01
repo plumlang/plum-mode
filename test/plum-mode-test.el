@@ -218,6 +218,33 @@ BRACE-FACE is the face of the braces of an interpolation."
     (should (eq (plum-test-face "raw no end") 'font-lock-string-face))
     (should (eq (plum-test-face "plant e") 'font-lock-keyword-face))))
 
+(ert-deftest plum-mode-nested-string-interpolations-are-code ()
+  ;; A string inside an interpolation has interpolations of its own, and
+  ;; their code is code too.
+  (with-temp-buffer
+    (insert "plant a = \"outer {\"inner {deep + 1}\"} done\"\n"
+            "plant b = 2\n")
+    (plum-mode)
+    (font-lock-ensure)
+    (should (eq (plum-test-face "outer") 'font-lock-string-face))
+    (should (eq (plum-test-face "inner") 'font-lock-string-face))
+    (should (null (plum-test-face "deep")))
+    (should (eq (plum-test-face "1}") 'font-lock-number-face))
+    (should (eq (plum-test-face " done") 'font-lock-string-face))
+    (should (eq (plum-test-face "plant b") 'font-lock-keyword-face))))
+
+(ert-deftest plum-mode-backslash-outside-a-string-escapes-nothing ()
+  ;; Half-typed code can leave a backslash outside any string.  The quote
+  ;; after it still starts a string, and the code after the line is code.
+  (with-temp-buffer
+    (insert "if v.starts_with(\"\\\") and v.ends_with(\"\\\"\") {\n}\n"
+            "plant a = 1\nplant b = \"s\"\n")
+    (plum-mode)
+    (font-lock-ensure)
+    (should (eq (plum-test-face "plant a") 'font-lock-keyword-face))
+    (should (eq (plum-test-face "1\n") 'font-lock-number-face))
+    (should (eq (plum-test-face "\"s\"") 'font-lock-string-face))))
+
 (ert-deftest plum-mode-sexp-skips-strings-and-comments ()
   (plum-test-with-sample #'plum-mode
     ;; From the `{' of the `trait Named' body, forward-sexp lands on its `}'.
